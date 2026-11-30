@@ -221,3 +221,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ===== Project Crack Detection =====
+
+# Dataset
+datasets/
+
+# YOLO training results
+runs/
+
+# YOLO model weights
+*.pt
+
+# Temporary files
+temp/
+tmp/
+
+# Photos with location metadata
+# Be careful with original GPS photos
