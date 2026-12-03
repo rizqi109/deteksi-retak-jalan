@@ -232,6 +232,9 @@ runs/
 
 # YOLO model weights
 *.pt
+# Kecuali model final tim (kecil, ~6 MB) agar repo bisa langsung dijalankan
+!models/best_seg.pt
+!models/best_det.pt
 
 # Temporary files
 temp/
@@ -239,3 +242,12 @@ tmp/
 
 # Photos with location metadata
 # Be careful with original GPS photos
+# Foto asli kamera/HP bisa berisi GPS -> semua JPG/HEIC diabaikan.
+# Foto contoh yang sudah dicek bebas GPS ditambahkan manual:
+#   git add -f samples/nama_foto.jpg
+*.jpg
+*.jpeg
+*.heic
+
+# Pengaturan pribadi Claude Code
+.claude/
