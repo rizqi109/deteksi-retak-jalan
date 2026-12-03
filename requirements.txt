@@ -1,0 +1,16 @@
+# Versi yang sudah diuji (Python 3.13, Windows, GTX 1650).
+#
+# PyTorch SENGAJA tidak dicantumkan: versi GPU (CUDA) harus dipasang terpisah
+# DULU sesuai laptop masing-masing, lihat https://pytorch.org/get-started/locally/
+# Contoh yang dipakai tim (NVIDIA, CUDA 12.6):
+#   pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu126
+# Laptop tanpa GPU NVIDIA cukup langsung: pip install -r requirements.txt
+# (torch versi CPU ikut terpasang otomatis, inferensi lebih lambat).
+
+ultralytics==8.4.224
+streamlit==1.68.0
+folium==1.0.0
+streamlit-folium==0.28.1
+opencv-python==5.1.0.95
+numpy==2.5.4
+pillow==13.0.0
