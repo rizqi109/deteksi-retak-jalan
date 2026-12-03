@@ -16,6 +16,7 @@ from src.peta import buat_peta
 # --- Konstanta (samakan dengan evaluasi Adrian) ---
 # Path dihitung dari lokasi app.py, jadi aplikasi tetap jalan dari folder mana pun
 MODEL_SEG = str(Path(__file__).parent / "models" / "best_seg.pt")
+MODEL_DET = str(Path(__file__).parent / "models" / "best_det.pt")
 CONF = 0.25
 
 # Batas prioritas (% luas retak). SEMENTARA: dari data test (n=112).
@@ -48,6 +49,17 @@ def tentukan_prioritas(luas):
     return "tinggi"
 
 
+def kotak_ke_poligon(xyxy):
+    """Ubah kotak [x1, y1, x2, y2] menjadi poligon 4 titik, supaya bisa dihitung area_pct."""
+    x1, y1, x2, y2 = xyxy
+    return np.array([[x1, y1], [x2, y1], [x2, y2], [x1, y2]])
+
+
+def baca_foto(data):
+    """Bytes file -> array RGB, sudah diputar sesuai EXIF (foto HP sering tersimpan miring)."""
+    return np.array(ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB"))
+
+
 def perkecil(gambar):
     """Perkecil gambar (array RGB) agar ringan ditampilkan."""
     h, w = gambar.shape[:2]
@@ -68,8 +80,7 @@ def muat_model(path):
 # Dengan cache, foto yang sama tidak diproses model berulang kali.
 @st.cache_data(show_spinner=False, max_entries=30)
 def analisis(data):
-    foto = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
-    foto_rgb = np.array(foto)
+    foto_rgb = baca_foto(data)
     foto_bgr = cv2.cvtColor(foto_rgb, cv2.COLOR_RGB2BGR)   # Ultralytics menganggap array = BGR
 
     hasil = muat_model(MODEL_SEG).predict(foto_bgr, conf=CONF, verbose=False)[0]
@@ -87,6 +98,20 @@ def analisis(data):
     }
 
 
+# --- Deteksi (kotak) untuk mode Bandingkan; luas = luas gabungan semua kotak ---
+@st.cache_data(show_spinner=False, max_entries=30)
+def analisis_deteksi(data):
+    foto_bgr = cv2.cvtColor(baca_foto(data), cv2.COLOR_RGB2BGR)
+    hasil = muat_model(MODEL_DET).predict(foto_bgr, conf=CONF, verbose=False)[0]
+    h, w = hasil.orig_shape
+    kotak = [kotak_ke_poligon(b) for b in hasil.boxes.xyxy.cpu().numpy()]
+    return {
+        "hasil": perkecil(cv2.cvtColor(hasil.plot(), cv2.COLOR_BGR2RGB)),
+        "luas": area_pct(kotak, h, w),
+        "jumlah": len(kotak),
+    }
+
+
 # --- Tampilan ---
 st.set_page_config(page_title="Deteksi Retak", layout="wide")
 st.title("Deteksi dan Pemetaan Retak Permukaan")
@@ -99,6 +124,9 @@ muat_model(MODEL_SEG)
 daftar_file = st.file_uploader(
     "Upload foto (boleh lebih dari satu)", type=["jpg", "jpeg", "png"], accept_multiple_files=True
 )
+mode = st.radio(
+    "Mode", ["Analisis dan peta", "Bandingkan deteksi vs segmentasi"], horizontal=True
+)
 
 titik_peta = []   # titik untuk peta: hanya foto yang punya GPS dan ada retaknya
 
@@ -109,8 +137,32 @@ for file_foto in daftar_file:
     try:
         with st.spinner("Menganalisis foto..."):
             r = analisis(file_foto.getvalue())
+            if mode != "Analisis dan peta":
+                d = analisis_deteksi(file_foto.getvalue())
     except UnidentifiedImageError:
         st.error("File ini bukan gambar yang bisa dibaca. Coba upload foto JPG atau PNG.")
+        continue
+
+    # --- Mode Bandingkan: kiri kotak deteksi, kanan mask segmentasi ---
+    if mode != "Analisis dan peta":
+        kiri, kanan = st.columns(2)
+        kiri.image(d["hasil"], caption="Deteksi (best_det.pt): kotak", width="stretch")
+        kiri.metric("Luas versi kotak (% area gambar)", f"{d['luas']:.2f}%")
+        kiri.caption(f"{d['jumlah']} kotak terdeteksi")
+        kanan.image(r["hasil"], caption="Segmentasi (best_seg.pt): mask", width="stretch")
+        kanan.metric("Luas versi mask (% area gambar)", f"{r['luas']:.2f}%")
+        kanan.caption(f"{r['jumlah']} area retak terdeteksi")
+
+        if r["luas"] > 0 and d["luas"] > 0:
+            st.info(
+                f"Luas versi kotak **{d['luas'] / r['luas']:.1f}×** luas versi mask. "
+                "Kotak ikut menghitung permukaan mulus di sekitar retak, "
+                "jadi segmentasi dipakai untuk menghitung luas."
+            )
+        elif r["luas"] == 0 and d["luas"] == 0:
+            st.info("Kedua model tidak menemukan retak pada foto ini.")
+        else:
+            st.info("Hanya salah satu model yang menemukan retak pada foto ini.")
         continue
 
     prioritas = tentukan_prioritas(r["luas"])
@@ -141,8 +193,8 @@ for file_foto in daftar_file:
                 "prioritas": prioritas,
             })
 
-# --- Peta semua titik retak ---
-if daftar_file:
+# --- Peta semua titik retak (hanya di mode Analisis) ---
+if daftar_file and mode == "Analisis dan peta":
     st.divider()
     st.subheader("Peta lokasi retak")
     if titik_peta:
