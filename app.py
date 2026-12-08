@@ -19,11 +19,11 @@ MODEL_SEG = str(Path(__file__).parent / "models" / "best_seg.pt")
 MODEL_DET = str(Path(__file__).parent / "models" / "best_det.pt")
 CONF = 0.25
 
-# Batas prioritas (% luas retak). SEMENTARA: dari data test (n=112).
-# Ganti dengan angka final Adrian (dari data train) jika sudah ada.
+# Batas prioritas (% luas retak), FINAL dari Adrian: persentil 33,33 dan 66,67
+# luas label di 3.717 gambar train (notebooks/Ambang Prioritas.ipynb, README).
 # Aturan buatan tim, bukan standar teknik sipil.
-BATAS_RENDAH = 1.25   # luas < 1,25%        -> rendah
-BATAS_TINGGI = 2.33   # 1,25% - 2,33%       -> sedang ; > 2,33% -> tinggi
+BATAS_RENDAH = 1.383  # luas < 1,383%                 -> rendah
+BATAS_TINGGI = 2.335  # 1,383% sampai < 2,335% -> sedang ; >= 2,335% -> tinggi
 
 LEBAR_TAMPIL = 1280   # foto HP diperkecil hanya untuk ditampilkan (luas tetap dari resolusi asli)
 
@@ -39,12 +39,13 @@ def area_pct(polygons, h, w):
 
 # --- Tentukan prioritas dari luas ---
 def tentukan_prioritas(luas):
-    luas = round(luas, 2)   # bandingkan angka yang sama dengan yang tampil di layar
+    # Dibandingkan dengan luas asli (tidak dibulatkan), sama seperti cara Adrian
+    # menguji ambang di README, supaya hasil aplikasi = hasil evaluasi.
     if luas == 0:
         return None         # tidak ada retak terdeteksi
     if luas < BATAS_RENDAH:
         return "rendah"
-    if luas <= BATAS_TINGGI:
+    if luas < BATAS_TINGGI:
         return "sedang"
     return "tinggi"
 
@@ -116,8 +117,9 @@ def analisis_deteksi(data):
 st.set_page_config(page_title="Deteksi Retak", layout="wide")
 st.title("Deteksi dan Pemetaan Retak Permukaan")
 st.caption(
-    f"Prioritas (sementara): rendah < {BATAS_RENDAH}% · sedang {BATAS_RENDAH}–{BATAS_TINGGI}% · "
-    f"tinggi > {BATAS_TINGGI}% luas gambar. Aturan tim, bukan standar teknik sipil."
+    f"Prioritas: rendah < {BATAS_RENDAH}% · sedang {BATAS_RENDAH}% sampai < {BATAS_TINGGI}% · "
+    f"tinggi ≥ {BATAS_TINGGI}% luas gambar (dari sebaran data train). "
+    "Aturan tim, bukan standar teknik sipil."
 )
 
 muat_model(MODEL_SEG)
